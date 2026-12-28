@@ -46,9 +46,6 @@ TsScoreProtonLET::TsScoreProtonLET(TsParameterManager* pM, TsMaterialManager* mM
 	fProtonDefinition = G4ParticleTable::GetParticleTable()->FindParticle("proton");
 	fElectronDefinition = G4ParticleTable::GetParticleTable()->FindParticle("e-");
 
-	fStepCount = 0;
-
-
 	// Dose-averaged or fluence-averaged LET definition
 	G4String weightType = "dose";
 	if (fPm->ParameterExists(GetFullParmName("WeightBy")))
@@ -153,23 +150,16 @@ G4bool TsScoreProtonLET::ProcessHits(G4Step* aStep,G4TouchableHistory*)
 
 		G4bool isStepFluenceWeighted = !fDoseWeighted || density < fUseFluenceWeightedBelowDensity;
 
-		// Add energy deposited by secondary electrons (unless NeglectSecondariesBelowDensity is used)
+		// Add kinetic energy transferred to explicitly produced secondary electrons (unless NeglectSecondariesBelowDensity is used)
 		if (isStepFluenceWeighted || density > fNeglectSecondariesBelowDensity) {
-			const G4TrackVector* secondary = aStep->GetSecondary();
-			if (!secondary) {
-				secondary = aStep->GetTrack()->GetStep()->GetSecondary();  // parallel worlds
-			}
-			if (secondary) {
-				G4int diff;
-				if (fStepCount == 0) diff = 0;
-				else diff = secondary->size() - fStepCount;
-
-				fStepCount = (*secondary).size();
-
-				for (unsigned int i=(*secondary).size()-diff; i<(*secondary).size(); i++)
-					if ((*secondary)[i]->GetParticleDefinition() == fElectronDefinition)
-						eDep += (*secondary)[i]->GetKineticEnergy();
-			}
+			// Do not use aStep->GetSecondaryInCurrentStep() here: in a parallel world, aStep is a copy
+			// of the real step, and that call would return all secondaries of the track so far.
+			// Use aStep->GetTrack()->GetStep()->GetSecondaryInCurrentStep() instead: the track's own
+			// step is always the real one.
+			const std::vector<const G4Track*>* secondaries = aStep->GetTrack()->GetStep()->GetSecondaryInCurrentStep();
+			for (const G4Track* sec : *secondaries)
+				if (sec->GetParticleDefinition() == fElectronDefinition)
+					eDep += sec->GetKineticEnergy();
 		}
 
 		// Compute LET
