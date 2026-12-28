@@ -55,6 +55,5 @@ private:
 
 	G4ParticleDefinition* fProtonDefinition;
 	G4ParticleDefinition* fElectronDefinition;
-	G4int fStepCount;
 };
 #endif
